@@ -1,6 +1,6 @@
 # SeatSure AI Development & Iteration Log (`PROMPTS.md`)
 
-> Note: No Git commit hashes are listed below because this repository has not yet been committed/pushed to a remote Git host. Per project integrity guidelines, commit links are omitted rather than fabricated.
+Initial implementation commit: [`927d8c5`](https://github.com/Tulasintrs/SeatSure/commit/927d8c5) (`164` files, `15473` insertions).
 
 ---
 
@@ -39,9 +39,21 @@
 
 ## Interaction 5 — AI Gateway Concierge & Product Analytics
 - **Date**: 2026-12-03
+- **Commit**: [`927d8c5`](https://github.com/Tulasintrs/SeatSure/commit/927d8c5)
 - **Objective**: Add an in-app interest-based event recommendation engine using AI Gateway and database-persisted product analytics for registration, sign-in, and profile updates.
 - **What was produced**:
   - `AiRecommendationService` + `RecommendationController` (`POST /api/recommendations`) and `AiRecommendationsPanel.jsx`.
   - `AnalyticsService` + `AnalyticsController` persisting `ACCOUNT_CREATED`, `USER_SIGNED_IN`, `PROFILE_UPDATED`, `PASSWORD_UPDATED`, and booking lifecycle events in MySQL `analytics_events`.
 - **Design safeguard applied**:
   - Ensured `AiRecommendationService` never pretends to be AI-powered when `AI_GATEWAY_API_KEY` is unset; it honestly returns `aiPowered: false` and displays transparent live catalog matches until an API key is configured.
+
+## Interaction 6 — Live MySQL 8.0 Concurrency & Idempotency Verification
+- **Date**: 2026-12-03
+- **Commit**: [`927d8c5`](https://github.com/Tulasintrs/SeatSure/commit/927d8c5)
+- **Objective**: Execute the integration and concurrency test suite against real MySQL 8.0 (`seatsure_test`) and verify the full-stack app end-to-end.
+- **What was produced**:
+  - Live execution of `ConcurrencyBookingIntegrationTest`, `HoldExpirationIntegrationTest`, `IdempotentConfirmationIntegrationTest`, `SecurityAndOwnershipIntegrationTest`, and `CancellationAndReconciliationTest`.
+- **Issues identified & corrected**:
+  - First MySQL run hit `Lock wait timeout exceeded` (`SQL Error: 1205`) because `AuthService.register` called `AnalyticsService.track` (`REQUIRES_NEW`) before the outer transaction inserting the `users` row committed, blocking on `fk_analytics_user`. Fixed by committing the primary user/profile transaction via `TransactionTemplate` before calling `AnalyticsService.track`.
+  - Second run failed 1 of 6 tests in `IdempotentConfirmationIntegrationTest` with `LazyInitializationException` when a concurrent duplicate thread fell back to `waitForCommittedIdempotentBooking` outside a Hibernate session. Added `BookingRepository.findByIdempotencyKeyWithDetails` (`JOIN FETCH b.event JOIN FETCH b.hold JOIN FETCH b.user`).
+  - Re-ran `mvnw.cmd test` against MySQL 8.0: all 6 tests passed (`Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`).
